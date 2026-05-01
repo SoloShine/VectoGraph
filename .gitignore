@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Node
+node_modules/
+
+# Build output
+backend/static/
+frontend/dist/
+
+# ChromaDB local data
+backend/chroma/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local config (contains user paths)
+# Config is generated at runtime, safe to commit template
+
+# VectoGraph runtime
+.vectograph/

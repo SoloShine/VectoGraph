@@ -1,6 +1,6 @@
 #!/bin/bash
 # Start both backend and frontend dev servers
-echo "Starting MemPalace Viewer..."
+echo "Starting VectoGraph..."
 echo "Backend:  http://localhost:8000"
 echo "Frontend: http://localhost:5173"
 echo ""

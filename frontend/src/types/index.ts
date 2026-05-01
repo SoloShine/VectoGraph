@@ -1,34 +1,46 @@
-export interface PalaceStats {
-  total_drawers: number
-  total_wings: number
-  total_rooms: number
-  wings: WingInfo[]
-}
-
-export interface WingInfo {
+export interface CollectionInfo {
   name: string
-  room_count: number
-  drawer_count: number
+  count: number
 }
 
-export interface RoomInfo {
+export interface FieldInfo {
+  type: string
+  unique_count: number
+  sample_values: string[]
+}
+
+export interface SchemaProfile {
+  fields: Record<string, FieldInfo>
+  suggested_group_field: string | null
+  suggested_category_field: string | null
+}
+
+export interface SystemStats {
+  total_documents: number
+  total_groups: number
+  total_categories: number
+  groups: GroupInfo[]
+}
+
+export interface GroupInfo {
   name: string
-  drawer_count: number
+  category_count: number
+  document_count: number
 }
 
-export interface DrawerItem {
+export interface CategoryInfo {
+  name: string
+  document_count: number
+}
+
+export interface DocumentItem {
   id: string
   content: string
-  wing: string
-  room: string
-  source_file: string
-  filed_at: string
-  added_by: string
-  chunk_index: number | null
+  metadata: Record<string, string | number | null>
 }
 
-export interface DrawerPage {
-  items: DrawerItem[]
+export interface DocumentPage {
+  items: DocumentItem[]
   total: number
   page: number
   size: number
@@ -37,19 +49,13 @@ export interface DrawerPage {
 
 export interface SearchResult {
   text: string
-  wing: string
-  room: string
-  source_file: string
+  metadata: Record<string, string | number | null>
   similarity: number
   distance: number
-  matched_via: string
-  bm25_score?: number
 }
 
 export interface SearchResponse {
   query: string
-  filters: { wing: string | null; room: string | null }
-  total_before_filter: number
   results: SearchResult[]
 }
 

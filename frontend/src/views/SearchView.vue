@@ -1,70 +1,78 @@
 <template>
   <div class="search-container">
-    <h1 class="page-title">Search Memories</h1>
+    <h1 class="page-title">{{ t('search.title') }}</h1>
 
     <div class="search-input-row">
       <input
         v-model="query"
         type="text"
-        placeholder="Search your memories..."
+        :placeholder="t('search.placeholder')"
         @input="debouncedSearch"
       />
-      <select v-model="wingFilter" @change="doSearch">
-        <option value="">All Wings</option>
-        <option v-for="w in wings" :key="w" :value="w">{{ w }}</option>
+      <select v-model="collectionFilter" @change="doSearch">
+        <option value="">{{ t('search.allCollections') }}</option>
+        <option v-for="c in collections" :key="c.name" :value="c.name">{{ c.name }}</option>
       </select>
     </div>
 
     <div v-if="loading" style="text-align: center; color: var(--text-muted); padding: 40px;">
-      Searching...
+      {{ t('search.searching') }}
     </div>
 
     <div v-else-if="results">
       <div style="margin-bottom: 16px; font-size: 13px; color: var(--text-secondary);">
-        {{ results.results.length }} results for "{{ results.query }}"
+        {{ t('search.resultCount', { count: results.results.length, query: results.query }) }}
       </div>
 
       <div v-for="(r, i) in results.results" :key="i" class="search-result">
         <div class="result-header">
           <div>
-            <span class="tag wing">{{ r.wing }}</span>
-            <span class="tag room" style="margin-left: 6px;">{{ r.room }}</span>
+            <span
+              v-for="(value, key) in topMeta(r.metadata)"
+              :key="key"
+              class="tag wing"
+              style="margin-right: 6px;"
+            >{{ value }}</span>
           </div>
           <span class="similarity">{{ (r.similarity * 100).toFixed(1) }}%</span>
-        </div>
-        <div class="meta-line">
-          {{ r.source_file }} · via {{ r.matched_via }}
         </div>
         <div class="text">{{ r.text }}</div>
       </div>
 
       <div v-if="results.results.length === 0" class="empty-state">
-        <div class="hint">No results found</div>
+        <div class="hint">{{ t('search.noResults') }}</div>
       </div>
     </div>
 
     <div v-else class="empty-state">
       <div class="icon">🔍</div>
-      <div class="hint">Type a query to search your palace</div>
+      <div class="hint">{{ t('search.typeHint') }}</div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import type { SearchResponse, WingInfo } from '@/types'
+import { useI18n } from 'vue-i18n'
+import type { SearchResponse, CollectionInfo } from '@/types'
 
+const { t } = useI18n()
 const query = ref('')
-const wingFilter = ref('')
+const collectionFilter = ref('')
 const results = ref<SearchResponse | null>(null)
 const loading = ref(false)
-const wings = ref<string[]>([])
+const collections = ref<CollectionInfo[]>([])
 let timer: ReturnType<typeof setTimeout> | null = null
+
+function topMeta(meta: Record<string, string | number | null>): Record<string, string | number | null> {
+  const entries = Object.entries(meta).filter(([, v]) => v != null && v !== '').slice(0, 3)
+  return Object.fromEntries(entries)
+}
 
 onMounted(async () => {
   try {
-    const res = await fetch('/api/wings')
-    wings.value = (await res.json()).map((w: WingInfo) => w.name)
+    const res = await fetch('/api/collections')
+    collections.value = await res.json()
   } catch {}
 })
 
@@ -81,7 +89,7 @@ async function doSearch() {
   loading.value = true
   try {
     let url = `/api/search?q=${encodeURIComponent(query.value)}&limit=10`
-    if (wingFilter.value) url += `&wing=${encodeURIComponent(wingFilter.value)}`
+    if (collectionFilter.value) url += `&collection=${encodeURIComponent(collectionFilter.value)}`
     const res = await fetch(url)
     results.value = await res.json()
   } catch {} finally {

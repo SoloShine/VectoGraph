@@ -23,6 +23,11 @@ const router = createRouter({
       name: 'graph',
       component: () => import('@/views/GraphView.vue'),
     },
+    {
+      path: '/settings',
+      name: 'settings',
+      component: () => import('@/views/SettingsView.vue'),
+    },
   ],
 })
 

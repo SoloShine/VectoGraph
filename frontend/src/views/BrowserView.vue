@@ -1,55 +1,62 @@
 <template>
   <div>
-    <h1 class="page-title">Browse Drawers</h1>
+    <h1 class="page-title">{{ t('browser.title') }}</h1>
+
+    <div class="search-input-row" style="margin-bottom: 16px;">
+      <select v-model="selectedCollection" @change="onCollectionChange">
+        <option v-for="col in collections" :key="col.name" :value="col.name">{{ col.name }} ({{ col.count }})</option>
+      </select>
+    </div>
+
     <div class="panel-layout">
       <div class="panel-left">
-        <div v-for="wing in wings" :key="wing.name" class="wing-group">
+        <div v-for="g in groups" :key="g.name" class="wing-group">
           <div
             class="wing-group-header"
-            @click="toggleWing(wing.name)"
+            @click="toggleGroup(g.name)"
           >
-            <span>{{ wing.name }}</span>
-            <span class="badge">{{ wing.drawer_count }}</span>
+            <span>{{ g.name }}</span>
+            <span class="badge">{{ g.document_count }}</span>
           </div>
-          <template v-if="expandedWing === wing.name">
+          <template v-if="expandedGroup === g.name">
             <div
-              v-for="room in wingRooms[wing.name] || []"
-              :key="room.name"
+              v-for="cat in categoriesForGroup"
+              :key="cat.name"
               class="room-item"
-              :class="{ active: selectedRoom === room.name && selectedWing === wing.name }"
-              @click="selectRoom(wing.name, room.name)"
+              :class="{ active: selectedCategory === cat.name && selectedGroup === g.name }"
+              @click="selectCategory(g.name, cat.name)"
             >
-              <span>{{ room.name }}</span>
-              <span class="badge">{{ room.drawer_count }}</span>
+              <span>{{ cat.name }}</span>
+              <span class="badge">{{ cat.document_count }}</span>
             </div>
-            <div v-if="!wingRooms[wing.name]" style="padding: 8px 28px; font-size: 12px; color: var(--text-muted);">
-              Loading...
+            <div v-if="!categoriesForGroup.length" style="padding: 8px 28px; font-size: 12px; color: var(--text-muted);">
+              {{ t('browser.loading') }}
             </div>
           </template>
         </div>
       </div>
 
       <div class="panel-right">
-        <div v-if="!selectedWing" class="empty-state">
+        <div v-if="!selectedGroup" class="empty-state">
           <div class="icon">📂</div>
-          <div class="hint">Select a wing and room to browse drawers</div>
+          <div class="hint">{{ t('browser.selectHint') }}</div>
         </div>
 
-        <template v-else-if="drawers">
+        <template v-else-if="documents">
           <div style="margin-bottom: 16px; font-size: 14px; color: var(--text-secondary);">
-            {{ selectedWing }} / {{ selectedRoom }} — {{ drawers.total }} drawers
+            {{ selectedGroup }} / {{ selectedCategory }} — {{ t('browser.docCount', { total: documents.total }) }}
           </div>
 
-          <DrawerCard
-            v-for="d in drawers.items"
+          <DocumentCard
+            v-for="d in documents.items"
             :key="d.id"
-            :drawer="d"
+            :doc="d"
           />
 
-          <div v-if="drawers.total_pages > 1" class="pagination">
-            <button :disabled="drawers.page <= 1" @click="loadPage(drawers.page - 1)">Prev</button>
-            <span class="page-info">{{ drawers.page }} / {{ drawers.total_pages }}</span>
-            <button :disabled="drawers.page >= drawers.total_pages" @click="loadPage(drawers.page + 1)">Next</button>
+          <div v-if="documents.total_pages > 1" class="pagination">
+            <button :disabled="documents.page <= 1" @click="loadPage(documents.page - 1)">{{ t('browser.prev') }}</button>
+            <span class="page-info">{{ documents.page }} / {{ documents.total_pages }}</span>
+            <button :disabled="documents.page >= documents.total_pages" @click="loadPage(documents.page + 1)">{{ t('browser.next') }}</button>
           </div>
         </template>
       </div>
@@ -58,59 +65,92 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import type { WingInfo, RoomInfo, DrawerPage } from '@/types'
-import DrawerCard from '@/components/DrawerCard.vue'
+import { useI18n } from 'vue-i18n'
+import type { CollectionInfo, GroupInfo, CategoryInfo, DocumentPage } from '@/types'
+import DocumentCard from '@/components/DocumentCard.vue'
 
+const { t } = useI18n()
 const route = useRoute()
-const wings = ref<WingInfo[]>([])
-const wingRooms = reactive<Record<string, RoomInfo[]>>({})
-const expandedWing = ref('')
-const selectedWing = ref('')
-const selectedRoom = ref('')
-const drawers = ref<DrawerPage | null>(null)
+const collections = ref<CollectionInfo[]>([])
+const selectedCollection = ref('')
+const groups = ref<GroupInfo[]>([])
+const categoriesForGroup = ref<CategoryInfo[]>([])
+const expandedGroup = ref('')
+const selectedGroup = ref('')
+const selectedCategory = ref('')
+const documents = ref<DocumentPage | null>(null)
 
 onMounted(async () => {
   try {
-    const res = await fetch('/api/wings')
-    wings.value = await res.json()
-    if (route.query.wing) {
-      toggleWing(route.query.wing as string)
+    const res = await fetch('/api/collections')
+    collections.value = await res.json()
+    const colFromQuery = route.query.collection as string
+    if (colFromQuery && collections.value.some(c => c.name === colFromQuery)) {
+      selectedCollection.value = colFromQuery
+    } else if (collections.value.length > 0) {
+      selectedCollection.value = collections.value[0]!.name
+    }
+    if (selectedCollection.value) {
+      await loadGroups()
+      if (route.query.group) {
+        toggleGroup(route.query.group as string)
+      }
     }
   } catch {}
 })
 
-async function toggleWing(wing: string) {
-  if (expandedWing.value === wing) {
-    expandedWing.value = ''
+async function onCollectionChange() {
+  groups.value = []
+  categoriesForGroup.value = []
+  expandedGroup.value = ''
+  selectedGroup.value = ''
+  selectedCategory.value = ''
+  documents.value = null
+  await loadGroups()
+}
+
+async function loadGroups() {
+  if (!selectedCollection.value) return
+  try {
+    const res = await fetch(`/api/collections/${encodeURIComponent(selectedCollection.value)}/groups`)
+    groups.value = await res.json()
+  } catch {}
+}
+
+async function toggleGroup(group: string) {
+  if (expandedGroup.value === group) {
+    expandedGroup.value = ''
     return
   }
-  expandedWing.value = wing
-  if (!wingRooms[wing]) {
-    try {
-      const res = await fetch(`/api/wings/${encodeURIComponent(wing)}/rooms`)
-      wingRooms[wing] = await res.json()
-    } catch {}
-  }
-}
-
-async function selectRoom(wing: string, room: string) {
-  selectedWing.value = wing
-  selectedRoom.value = room
-  await loadDrawers(1)
-}
-
-async function loadDrawers(page: number) {
+  expandedGroup.value = group
+  categoriesForGroup.value = []
   try {
-    const w = encodeURIComponent(selectedWing.value)
-    const r = encodeURIComponent(selectedRoom.value)
-    const res = await fetch(`/api/rooms/${w}/${r}/drawers?page=${page}&size=20`)
-    drawers.value = await res.json()
+    const res = await fetch(
+      `/api/collections/${encodeURIComponent(selectedCollection.value)}/categories?group=${encodeURIComponent(group)}`
+    )
+    categoriesForGroup.value = await res.json()
+  } catch {}
+}
+
+async function selectCategory(group: string, category: string) {
+  selectedGroup.value = group
+  selectedCategory.value = category
+  await loadDocuments(1)
+}
+
+async function loadDocuments(page: number) {
+  try {
+    const col = encodeURIComponent(selectedCollection.value)
+    const g = encodeURIComponent(selectedGroup.value)
+    const c = encodeURIComponent(selectedCategory.value)
+    const res = await fetch(`/api/collections/${col}/documents?group=${g}&category=${c}&page=${page}&size=20`)
+    documents.value = await res.json()
   } catch {}
 }
 
 function loadPage(page: number) {
-  loadDrawers(page)
+  loadDocuments(page)
 }
 </script>

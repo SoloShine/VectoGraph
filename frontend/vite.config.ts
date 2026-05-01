@@ -22,5 +22,9 @@ export default defineConfig({
         changeOrigin: true,
       }
     }
+  },
+  build: {
+    outDir: fileURLToPath(new URL('../backend/static', import.meta.url)),
+    emptyOutDir: true,
   }
 })
